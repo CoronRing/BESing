@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Page Color
 // @namespace    https://github.com/CoronRing/BESing
-// @version      1.4.0
+// @version      1.5.0
 // @description  Color profiles, brightness, warmth, and text color presets.
 // @author       BESing Team
 // @license      MIT
@@ -16,12 +16,11 @@
   const ColorChange = {
     id: 'color-change',
     name: 'Page Color',
-    version: '1.4.0',
+    version: '1.5.0',
     description: 'Color profiles, brightness, warmth, and text color presets.',
     category: 'Visual',
-    _prevBodyBg: null,
-    _prevHtmlBg: null,
-    _presetOverlay: null,
+    _bgSheet: null,
+    _bgStyle: null,
     _brightnessOverlay: null,
     _warmthOverlay: null,
     _textColorSheet: null,
@@ -97,8 +96,6 @@
     init(cfg) {
       this.destroy();
       this._config = this._normalizeConfig(cfg);
-      this._prevBodyBg = document.body ? document.body.style.backgroundColor : null;
-      this._prevHtmlBg = document.documentElement ? document.documentElement.style.backgroundColor : null;
       this._createOverlays();
       this.applyConfig();
     },
@@ -107,18 +104,10 @@
       const mountRoot = document.documentElement || document.body;
       if (!mountRoot) return;
 
-      if (!this._presetOverlay) {
-        const pLayer = document.createElement('div');
-        pLayer.id = 'besing-bg-preset-overlay';
-        pLayer.style.cssText = 'position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483625!important;transition:background-color 0.2s ease,opacity 0.2s ease!important;';
-        mountRoot.appendChild(pLayer);
-        this._presetOverlay = pLayer;
-      }
-
       if (!this._brightnessOverlay) {
         const bLayer = document.createElement('div');
         bLayer.id = 'besing-bg-brightness-overlay';
-        bLayer.style.cssText = 'position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483630!important;transition:background-color 0.15s ease,opacity 0.15s ease!important;';
+        bLayer.style.cssText = 'position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483630!important;display:none;transition:background-color 0.15s ease,opacity 0.15s ease!important;';
         mountRoot.appendChild(bLayer);
         this._brightnessOverlay = bLayer;
       }
@@ -137,40 +126,40 @@
       this.applyConfig();
     },
 
-    _applyTextColorCss(css) {
+    _applySheet(sheetProp, styleProp, styleId, css) {
       try {
         if (typeof CSSStyleSheet === 'function' && 'adoptedStyleSheets' in document) {
-          if (!this._textColorSheet) this._textColorSheet = new CSSStyleSheet();
-          this._textColorSheet.replaceSync(css);
-          if (!document.adoptedStyleSheets.includes(this._textColorSheet)) {
-            document.adoptedStyleSheets = [...document.adoptedStyleSheets, this._textColorSheet];
+          if (!this[sheetProp]) this[sheetProp] = new CSSStyleSheet();
+          this[sheetProp].replaceSync(css);
+          if (!document.adoptedStyleSheets.includes(this[sheetProp])) {
+            document.adoptedStyleSheets = [...document.adoptedStyleSheets, this[sheetProp]];
           }
           return;
         }
       } catch (e) {
-        this._textColorSheet = null;
+        this[sheetProp] = null;
       }
-      if (!this._textColorStyle) {
+      if (!this[styleProp]) {
         const s = document.createElement('style');
-        s.id = 'besing-text-color-style';
+        s.id = styleId;
         (document.head || document.documentElement).appendChild(s);
-        this._textColorStyle = s;
+        this[styleProp] = s;
       }
-      this._textColorStyle.textContent = css;
+      this[styleProp].textContent = css;
     },
 
-    _clearTextColorCss() {
-      if (this._textColorSheet) {
+    _clearSheet(sheetProp, styleProp, styleId) {
+      if (this[sheetProp]) {
         try {
-          document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== this._textColorSheet);
+          document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== this[sheetProp]);
         } catch (e) {}
-        this._textColorSheet = null;
+        this[sheetProp] = null;
       }
-      if (this._textColorStyle) {
-        this._textColorStyle.remove();
-        this._textColorStyle = null;
+      if (this[styleProp]) {
+        this[styleProp].remove();
+        this[styleProp] = null;
       }
-      const s = document.getElementById('besing-text-color-style');
+      const s = document.getElementById(styleId);
       if (s) s.remove();
     },
 
@@ -178,30 +167,41 @@
       this._createOverlays();
 
       const presetKey = this._config.preset || 'none';
-      let presetColor = 'transparent';
-      let presetOverlayColor = 'transparent';
+      let presetColor = null;
 
       if (presetKey === 'custom') {
-        presetColor = this._config.customColor || '#cce8cf';
-        presetOverlayColor = presetColor;
-      } else if (this.PRESETS[presetKey]) {
+        presetColor = (this._config.customColor || '#cce8cf').trim();
+      } else if (this.PRESETS[presetKey] && presetKey !== 'none') {
         presetColor = this.PRESETS[presetKey].color;
-        presetOverlayColor = this.PRESETS[presetKey].overlay;
       }
 
-      if (presetKey !== 'none') {
-        if (document.documentElement) document.documentElement.style.backgroundColor = presetColor;
-        if (document.body) document.body.style.backgroundColor = presetColor;
-        if (this._presetOverlay) {
-          this._presetOverlay.style.backgroundColor = presetOverlayColor;
-          this._presetOverlay.style.mixBlendMode = 'multiply';
-        }
+      // True CSS background layer (painted behind text & media, never an overlay covering text).
+      if (presetColor && presetColor !== 'transparent') {
+        this._applySheet('_bgSheet', '_bgStyle', 'besing-bg-color-style', `
+          html, body {
+            background-color: ${presetColor} !important;
+            background-image: none !important;
+          }
+          body :where(
+            main, article, section, aside, footer, p, ul, ol, li, dl, dt, dd,
+            blockquote, pre, table, thead, tbody, tfoot, tr, td, th,
+            figure, figcaption, details, summary, form, fieldset, span, a
+          ):not([id^="besing-"]):not([id="pagestream-status-toast"]):not([class*="besing-"]),
+          body div:not([id^="besing-"]):not([id="pagestream-status-toast"]):not([class*="besing-"]):not([role="dialog"]):not([role="menu"]) {
+            background-color: transparent !important;
+          }
+          body :where(
+            main, article, section,
+            #content, #txtContent, .chaptercontent, .showtxt, .read-content, .entry-content, .post-content, .article-content
+          ):not([id^="besing-"]):not([class*="besing-"]) {
+            background-image: none !important;
+          }
+          body :where(header, nav, dialog, [role="dialog"], [role="menu"]):not([id^="besing-"]):not([class*="besing-"]) {
+            background-color: ${presetColor} !important;
+          }
+        `);
       } else {
-        if (document.documentElement) document.documentElement.style.backgroundColor = this._prevHtmlBg || '';
-        if (document.body) document.body.style.backgroundColor = this._prevBodyBg || '';
-        if (this._presetOverlay) {
-          this._presetOverlay.style.backgroundColor = 'transparent';
-        }
+        this._clearSheet('_bgSheet', '_bgStyle', 'besing-bg-color-style');
       }
 
       // Brightness dragger (with independent on/off switch)
@@ -210,13 +210,16 @@
       if (this._brightnessOverlay) {
         if (bEnabled && bVal < 0) {
           const factor = Math.min(0.88, (Math.abs(bVal) / 100) * 0.95).toFixed(3);
+          this._brightnessOverlay.style.display = 'block';
           this._brightnessOverlay.style.backgroundColor = `rgba(255, 255, 255, ${factor})`;
           this._brightnessOverlay.style.mixBlendMode = 'screen';
         } else if (bEnabled && bVal > 0) {
           const factor = Math.min(0.92, (bVal / 100) * 0.96).toFixed(3);
+          this._brightnessOverlay.style.display = 'block';
           this._brightnessOverlay.style.backgroundColor = `rgba(0, 0, 0, ${factor})`;
-          this._brightnessOverlay.style.mixBlendMode = 'multiply';
+          this._brightnessOverlay.style.mixBlendMode = 'normal';
         } else {
+          this._brightnessOverlay.style.display = 'none';
           this._brightnessOverlay.style.backgroundColor = 'transparent';
         }
       }
@@ -245,8 +248,9 @@
       }
 
       if (resolvedTextColor) {
-        this._applyTextColorCss(`
-          body *:not(#__besing_root__):not(#__besing_root__ *):not([id^="besing"]):not([class*="besing"]):not(input):not(textarea):not(select):not(button),
+        this._applySheet('_textColorSheet', '_textColorStyle', 'besing-text-color-style', `
+          body,
+          body *:not(besing-host):not(besing-log-viewer):not(#__besing_root__):not(#__besing_root__ *):not([id^="besing-"]):not([id="pagestream-status-toast"]):not([class*="besing-"]):not(input):not(textarea):not(select):not(button),
           p:not(#__besing_root__ *), span:not(#__besing_root__ *),
           a:not(#__besing_root__ *), li:not(#__besing_root__ *),
           h1:not(#__besing_root__ *), h2:not(#__besing_root__ *), h3:not(#__besing_root__ *),
@@ -262,24 +266,18 @@
           }
         `);
       } else {
-        this._clearTextColorCss();
+        this._clearSheet('_textColorSheet', '_textColorStyle', 'besing-text-color-style');
       }
     },
 
     destroy() {
-      if (document.documentElement) {
-        document.documentElement.style.backgroundColor = this._prevHtmlBg || '';
-      }
-      if (document.body) {
-        document.body.style.backgroundColor = this._prevBodyBg || '';
-      }
-      [this._presetOverlay, this._brightnessOverlay, this._warmthOverlay].forEach(el => {
+      [this._brightnessOverlay, this._warmthOverlay].forEach(el => {
         if (el) el.remove();
       });
-      this._presetOverlay = null;
       this._brightnessOverlay = null;
       this._warmthOverlay = null;
-      this._clearTextColorCss();
+      this._clearSheet('_bgSheet', '_bgStyle', 'besing-bg-color-style');
+      this._clearSheet('_textColorSheet', '_textColorStyle', 'besing-text-color-style');
       ['besing-bg-preset-overlay', 'besing-bg-brightness-overlay', 'besing-warmth-overlay', 'besing-night-dimmer-overlay'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.remove();

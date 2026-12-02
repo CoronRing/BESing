@@ -18,7 +18,7 @@ MANIFEST_PATH = SCRIPTS_DIR / "SCRIPT_LIST.json"
 TARGET_USER_JS = USERSCRIPT_DIR / "besing-manager.user.js"
 TARGET_META_JS = USERSCRIPT_DIR / "besing-manager.meta.js"
 
-VERSION = "1.14.1"
+VERSION = "1.15.0"
 
 USER_SCRIPT_HEADER = f"""// ==UserScript==
 // @name         BESing Packed
@@ -1605,6 +1605,10 @@ def build():
         if (running.includes('browser-sync')) {{
           const bs = (app.modules || []).find(m => m.id === 'browser-sync');
           if (bs && typeof bs.debugStatus === 'function') parts.push(bs.debugStatus());
+        }}
+        if (running.includes('trad-to-simp')) {{
+          const ts = (app.modules || []).find(m => m.id === 'trad-to-simp');
+          if (ts && typeof ts.debugStatus === 'function') parts.push(ts.debugStatus());
         }}
         if (running.includes('prevent-redirect')) {{
           const pr = (app.modules || []).find(m => m.id === 'prevent-redirect');
@@ -5154,6 +5158,98 @@ def build():
             </button>
           </div>
         `;
+      }} else if (m.id === 'trad-to-simp') {{
+        const t2sMode = cfg.mode === 'chars' ? 'chars' : 'mainland';
+        const smartDetect = cfg.smartDetect !== false;
+        const convertQuotes = cfg.convertQuotes !== false;
+        const watchDynamic = cfg.watchDynamic !== false;
+        const st = typeof m.getStats === 'function'
+          ? m.getStats()
+          : {{ active: false, paused: false, pageState: 'idle', convertedNodes: 0, convertedChars: 0 }};
+        const isActive = Boolean(st.active);
+        const isPaused = Boolean(st.paused);
+
+        let statusLine = 'Turn ON or SITE ONLY above to convert this page offline.';
+        if (isActive) {{
+          if (isPaused) {{
+            statusLine = 'Showing original Traditional text (paused on this tab).';
+          }} else if (st.convertedNodes > 0) {{
+            const tag = st.pageState === 'trad' ? 'Traditional page' : (st.pageState === 'forced' ? 'Forced mode' : 'Mixed page');
+            statusLine = `Converted ${{st.convertedNodes}} blocks (${{st.convertedChars}} chars) • ${{tag}}`;
+          }} else if (st.pageState === 'simp') {{
+            statusLine = 'Auto-skipped: page is already Simplified Chinese.';
+          }} else if (st.pageState === 'non-cjk') {{
+            statusLine = 'No Traditional Chinese detected on this page.';
+          }} else {{
+            statusLine = 'Active (0 Traditional blocks found so far).';
+          }}
+        }}
+        const btnDisabled = isActive ? '' : 'disabled';
+        const btnDisStyle = isActive ? '' : 'opacity:0.45;cursor:not-allowed;';
+
+        specificControls = `
+          <div class="besing-config-section">
+            <p style="font-size:11px;color:#cbd5e1;line-height:1.4;margin:0;" id="t2s-status-line">${{statusLine}}</p>
+            <div style="display:flex;gap:8px;margin-top:8px;">
+              <button type="button" class="besing-btn-zapper-launch" id="btn-t2s-toggle-orig" ${{btnDisabled}} style="flex:1;background:linear-gradient(135deg, rgba(56,189,248,0.2), rgba(99,102,241,0.25));border:1px solid rgba(56,189,248,0.4);color:#38bdf8;box-shadow:none;${{btnDisStyle}}">
+                <span id="t2s-toggle-orig-label">${{isPaused ? 'Show Simplified' : 'Show Original'}}</span>
+              </button>
+              <button type="button" class="besing-btn-zapper-launch" id="btn-t2s-rescan" ${{btnDisabled}} style="flex:1;background:linear-gradient(135deg, rgba(16,185,129,0.2), rgba(20,184,166,0.25));border:1px solid rgba(16,185,129,0.4);color:#34d399;box-shadow:none;${{btnDisStyle}}">
+                <span>Re-scan Page</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="besing-config-section">
+            <div class="besing-section-header-row">
+              <span class="besing-section-title">Conversion Profile</span>
+            </div>
+            <div class="besing-segmented-group" id="group-t2s-mode" style="margin-top:8px;">
+              <button type="button" class="besing-segmented-btn ${{t2sMode === 'mainland' ? 'active' : ''}}" data-mode="mainland">Mainland Terms</button>
+              <button type="button" class="besing-segmented-btn ${{t2sMode === 'chars' ? 'active' : ''}}" data-mode="chars">Characters Only</button>
+            </div>
+            <p style="font-size:10px;color:#94a3b8;margin-top:6px;line-height:1.35;">
+              Mainland Terms maps characters, disambiguation phrases, and TW/HK vocabulary (e.g. 軟體→软件, 伺服器→服务器). Characters Only keeps regional wording.
+            </p>
+          </div>
+
+          <div class="besing-config-section">
+            <div class="besing-toggle-row-list">
+              <div class="besing-toggle-row">
+                <div>
+                  <div class="besing-toggle-title">Smart Detect Traditional</div>
+                  <div class="besing-toggle-desc">Skips Simplified pages; converts only Traditional pages or blocks</div>
+                </div>
+                <label class="besing-switch besing-switch-sm">
+                  <input type="checkbox" id="chk-t2s-smart" ${{smartDetect ? 'checked' : ''}}>
+                  <span class="besing-slider"></span>
+                </label>
+              </div>
+
+              <div class="besing-toggle-row">
+                <div>
+                  <div class="besing-toggle-title">Convert Quotes (「」→“”)</div>
+                  <div class="besing-toggle-desc">Converts corner brackets to Mainland curly quotes (skips Japanese)</div>
+                </div>
+                <label class="besing-switch besing-switch-sm">
+                  <input type="checkbox" id="chk-t2s-quotes" ${{convertQuotes ? 'checked' : ''}}>
+                  <span class="besing-slider"></span>
+                </label>
+              </div>
+
+              <div class="besing-toggle-row">
+                <div>
+                  <div class="besing-toggle-title">Watch Dynamic Content</div>
+                  <div class="besing-toggle-desc">Auto-converts PageStream chapters, comments, and SPA updates</div>
+                </div>
+                <label class="besing-switch besing-switch-sm">
+                  <input type="checkbox" id="chk-t2s-watch" ${{watchDynamic ? 'checked' : ''}}>
+                  <span class="besing-slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        `;
       }} else if (m.id === 'grok-exporter') {{
         const onGrok = typeof m.isGrokHost === 'function' && m.isGrokHost();
         const hasConversation = onGrok && typeof m.getConversationId === 'function' && !!m.getConversationId();
@@ -6181,6 +6277,73 @@ def build():
             }}
           }};
         }}
+      }} else if (m.id === 'trad-to-simp') {{
+        const statusEl = body.querySelector('#t2s-status-line');
+        const btnToggleOrig = body.querySelector('#btn-t2s-toggle-orig');
+        const toggleOrigLabel = body.querySelector('#t2s-toggle-orig-label');
+        const btnRescan = body.querySelector('#btn-t2s-rescan');
+
+        const refreshStatus = () => {{
+          const st = typeof m.getStats === 'function' ? m.getStats() : null;
+          if (!st || !statusEl) return;
+          if (!st.active) {{
+            statusEl.textContent = 'Turn ON or SITE ONLY above to convert this page offline.';
+          }} else if (st.paused) {{
+            statusEl.textContent = 'Showing original Traditional text (paused on this tab).';
+          }} else if (st.convertedNodes > 0) {{
+            const tag = st.pageState === 'trad' ? 'Traditional page' : (st.pageState === 'forced' ? 'Forced mode' : 'Mixed page');
+            statusEl.textContent = `Converted ${{st.convertedNodes}} blocks (${{st.convertedChars}} chars) • ${{tag}}`;
+          }} else if (st.pageState === 'simp') {{
+            statusEl.textContent = 'Auto-skipped: page is already Simplified Chinese.';
+          }} else if (st.pageState === 'non-cjk') {{
+            statusEl.textContent = 'No Traditional Chinese detected on this page.';
+          }} else {{
+            statusEl.textContent = 'Active (0 Traditional blocks found so far).';
+          }}
+          if (toggleOrigLabel) toggleOrigLabel.textContent = st.paused ? 'Show Simplified' : 'Show Original';
+        }};
+
+        if (btnToggleOrig) {{
+          btnToggleOrig.onclick = () => {{
+            if (btnToggleOrig.disabled || typeof m.setPaused !== 'function') return;
+            const st = typeof m.getStats === 'function' ? m.getStats() : {{ paused: false }};
+            m.setPaused(!st.paused);
+            refreshStatus();
+          }};
+        }}
+        if (btnRescan) {{
+          btnRescan.onclick = () => {{
+            if (btnRescan.disabled || typeof m.rescan !== 'function') return;
+            m.rescan();
+            refreshStatus();
+          }};
+        }}
+
+        const groupMode = body.querySelector('#group-t2s-mode');
+        if (groupMode) {{
+          groupMode.querySelectorAll('.besing-segmented-btn').forEach(btn => {{
+            btn.onclick = async () => {{
+              const modeVal = btn.getAttribute('data-mode') === 'chars' ? 'chars' : 'mainland';
+              groupMode.querySelectorAll('.besing-segmented-btn').forEach(b => b.classList.remove('active'));
+              btn.classList.add('active');
+              await this.applyScriptConfig(m.id, {{ mode: modeVal }});
+              refreshStatus();
+            }};
+          }});
+        }}
+
+        const bindToggle = (selector, key) => {{
+          const chk = body.querySelector(selector);
+          if (chk) {{
+            chk.onchange = async () => {{
+              await this.applyScriptConfig(m.id, {{ [key]: chk.checked }});
+              refreshStatus();
+            }};
+          }}
+        }};
+        bindToggle('#chk-t2s-smart', 'smartDetect');
+        bindToggle('#chk-t2s-quotes', 'convertQuotes');
+        bindToggle('#chk-t2s-watch', 'watchDynamic');
       }} else if (m.id === 'grok-exporter') {{
         const btnCopy = body.querySelector('#btn-grok-copy');
         const btnDownload = body.querySelector('#btn-grok-download');

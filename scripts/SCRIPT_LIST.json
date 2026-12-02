@@ -38,7 +38,7 @@
   {
     "id": "color-change",
     "name": "Page Color",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "description": "Color profiles, brightness, warmth, and text color presets.",
     "category": "Visual",
     "author": "BESing Team",
@@ -82,6 +82,18 @@
     "githubPath": "scripts/prevent-redirect/prevent-redirect.user.js",
     "rawUrl": "https://raw.githubusercontent.com/CoronRing/BESing/master/scripts/prevent-redirect/prevent-redirect.user.js",
     "localUrl": "http://127.0.0.1:8765/scripts/prevent-redirect/prevent-redirect.user.js"
+  },
+  {
+    "id": "trad-to-simp",
+    "name": "Page Trad→Simp",
+    "version": "1.0.0",
+    "description": "Offline Traditional to Standard Simplified Chinese converter.",
+    "category": "Tools",
+    "author": "BESing Team",
+    "icon": "<svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 8l6 6\"></path><path d=\"M4 14l6-6 2-3\"></path><path d=\"M2 5h12\"></path><path d=\"M7 2h1\"></path><path d=\"M22 22l-5-10-5 10\"></path><path d=\"M14 18h6\"></path></svg>",
+    "githubPath": "scripts/trad-to-simp/trad-to-simp.user.js",
+    "rawUrl": "https://raw.githubusercontent.com/CoronRing/BESing/master/scripts/trad-to-simp/trad-to-simp.user.js",
+    "localUrl": "http://127.0.0.1:8765/scripts/trad-to-simp/trad-to-simp.user.js"
   },
   {
     "id": "pagestream",
